@@ -2,12 +2,12 @@
 import {useState} from 'react'
 import Link from 'next/link'
 import {Dialog} from 'radix-ui'
-import {LayoutDashboard,Store,UsersRound,Settings2,LogOut,Menu,X} from 'lucide-react'
+import {LayoutDashboard,Boxes,Package,Tags,Ruler,Store,UsersRound,Settings2,LogOut,Menu,X} from 'lucide-react'
 import {logout} from '@/lib/auth'
 import {sections,allowed,roles,type Context,type Section} from '@/lib/model'
 import {Brand} from './brand'
 import {Button} from './ui/button'
-const icons={dashboard:LayoutDashboard,branches:Store,users:UsersRound,settings:Settings2}
+const icons={dashboard:LayoutDashboard,inventory:Boxes,products:Package,categories:Tags,units:Ruler,branches:Store,users:UsersRound,settings:Settings2}
 export function Shell({ctx,page,children}:{ctx:Context;page:Section;children:React.ReactNode}){
  const [open,set]=useState(false)
  const nav=<><div className="rail-brand"><Brand/></div>

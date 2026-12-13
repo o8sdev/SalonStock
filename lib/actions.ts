@@ -3,6 +3,7 @@ import {invitations,session} from './session'
 import {validation} from './validate'
 import {type Permission,type Result} from './model'
 const required:Record<keyof typeof validation, Permission|null>={
+ product:'create',category:'create',unit:'create',productStatus:'archive',unitStatus:'archive',categoryStatus:'archive',threshold:'edit',
  branch:'branches',branchStatus:'branches',employee:'users',invite:'users',settings:null
 }
 function readable(error:{code:string;message:string}):Result{
@@ -16,7 +17,7 @@ export async function save(action:string,values:Record<string,unknown>):Promise<
  const key=action as keyof typeof validation
  const result=validation[key].safeParse(values)
  if(!result.success){const issue=result.error.issues[0];return {error:[issue.path.join(' '),issue.message].join(' · ')}}
- const must=required[key]
+ const must=required[key]==='create'&&'id' in result.data&&result.data.id?'edit':required[key]
  if(must?!context.permissions.includes(must):context.me.role!=='super_admin')return {error:'Access denied.'}
  const d:Record<string,unknown>={...result.data,action}
  if(action==='invite'){
@@ -27,7 +28,9 @@ export async function save(action:string,values:Record<string,unknown>):Promise<
   if(invite.error)return {error:'Invitation failed. Check the email, existing accounts and email delivery limits.'}
   d.id=invite.data.user.id
  }
- const {error}=await db.rpc('petal_organization',{d})
+ const org=['invite','employee','branch','settings','branchStatus'].includes(action)
+ if(!org&&(!context.permissions.includes('view')||(d.cost!==undefined&&!context.permissions.includes('finance'))))return {error:'Access denied.'}
+ const {error}=await db.rpc(org?'petal_organization':'petal_catalog_write',{d})
  if(error && action==='invite')return {error:'The email was sent, but access was not assigned. Follow the recovery instructions.'}
  return error?readable(error):{ok:true}
 }
