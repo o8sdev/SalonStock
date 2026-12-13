@@ -3,6 +3,7 @@ import {useState} from 'react'
 import {Plus,Pencil,Archive,ArchiveRestore,SlidersHorizontal,ArrowDownAZ,ArrowUpAZ} from 'lucide-react'
 import {available,qty,money,status,sections,type Catalog,type Balance,type Context,type Group,type Product,type Section} from '@/lib/model'
 import {Heading,Picker,Field,FormDialog,Status,inputError} from './common'
+import {MovementDialog} from './ledger'
 import {Grid,ProductName,SearchBox} from './table'
 import {Button} from './ui/button'
 
@@ -71,6 +72,7 @@ export function CatalogPage({ctx,page,catalog,balances,initial={}}:{ctx:Context;
  const title=sections[page]
  const key=[q,category,brand,branch,filter,sort,reverse].join('-')
  return <><Heading title={title} subtitle={inventory?'On-hand quantities and reorder levels by location':grouped?'Manage your shared '+title.toLowerCase():'One product catalog for all branches'}>
+ {inventory&&<MovementDialog ctx={ctx} catalog={catalog} balances={balances} branchId={branch}/>}
  {!inventory&&can('create')&&(grouped?<GroupEditor unit={unitPage}/>:<ProductEditor ctx={ctx} catalog={catalog}/>)}
  </Heading>
  <section className="panel">
@@ -87,7 +89,7 @@ export function CatalogPage({ctx,page,catalog,balances,initial={}}:{ctx:Context;
  return [<ProductName key="name" p={p}/>,place,<strong key="qty">{qty(r.quantity)} {unit(p)}</strong>,qty(r.minimum),
  <span key="status" className={'badge '+(status(r)==='Low stock'?'gold':status(r)==='Out of stock'?'red':'')}>{status(r)}</span>,
  ...(finance?[money(r.value!,ctx.company.currency)]:[]),
- <div key="actions" className="actions">{can('edit')&&<FormDialog title="Branch minimum" action="threshold" defaults={{id:p.id,branch:r.branch}} trigger={<Button aria-label={'Set minimum for '+p.name} title="Set minimum" size="icon-sm" variant="ghost"><SlidersHorizontal/></Button>}>
+ <div key="actions" className="actions"><MovementDialog ctx={ctx} catalog={catalog} balances={balances} branchId={r.branch} productId={p.id}/>{can('edit')&&<FormDialog title="Branch minimum" action="threshold" defaults={{id:p.id,branch:r.branch}} trigger={<Button aria-label={'Set minimum for '+p.name} title="Set minimum" size="icon-sm" variant="ghost"><SlidersHorizontal/></Button>}>
  <p>{p.name} · {place}</p><label>Minimum ({unit(p)})<input name="minimum" inputMode="decimal" placeholder={qty(p.minimum)} defaultValue={r.custom?qty(r.minimum):''}/></label><p className="muted">Leave blank to use the product default of {qty(p.minimum)}.</p></FormDialog>}</div>]
  }}/>:
  <Grid key={key} rows={filtered} rowKey={p=>p.id} heads={['Product','Category','Unit','Minimum',...(finance?['Unit cost']:[]),'Status','Actions']} cells={p=>[<ProductName key="name" p={p}/>,categoryName(p),unit(p),qty(p.minimum),...(finance?[qty(p.cost!)+' '+ctx.company.currency]:[]),<Status key="status" active={p.active}/>,<div key="actions" className="actions">{can('edit')&&<ProductEditor ctx={ctx} catalog={catalog} p={p}/>}{can('archive')&&<Toggle type="product" item={p}/>}</div>]}/>}

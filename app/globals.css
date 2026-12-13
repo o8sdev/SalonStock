@@ -108,3 +108,7 @@ strong{font-weight:600}
  tr{display:flex;flex-direction:column;gap:9px;padding:16px;border-bottom:1px solid #e7ebe6}td,td:first-child{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0;border:none;overflow-wrap:anywhere}td:not(:first-child):before{content:attr(data-col);color:#63736a;font-size:12px;white-space:nowrap}
  td:first-child{margin-bottom:4px;font-size:14px}td:empty,td:has(>.actions:empty){display:none}.product-name{min-width:0}
 }
+.wrap{white-space:normal;max-width:320px;overflow-wrap:anywhere;min-width:140px}
+.date{display:flex;align-items:center;gap:8px;color:#617167;font-size:12px}
+.date input[type=date]{margin:0;width:142px;font-size:13px;padding:9px}
+@media(max-width:680px){.filters .date{display:block;min-width:0}.date input[type=date]{width:100%;display:block;margin-top:4px}.wrap{max-width:none}}

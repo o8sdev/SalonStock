@@ -1,3 +1,5 @@
+import {Ledger} from '@/components/ledger'
+import {readFilters} from '@/lib/filters'
 import {notFound,redirect} from 'next/navigation'
 import {session} from '@/lib/session'
 import {allowed,sections,type Section} from '@/lib/model'
@@ -5,18 +7,27 @@ import {CatalogPage} from '@/components/catalog'
 import {Shell} from '@/components/shell'
 import {Branches,Users,Settings} from '@/components/organization'
 export const dynamic='force-dynamic'
-type Props={params:Promise<{section:string}>}
+type Props={searchParams:Promise<Record<string,string|string[]>>;params:Promise<{section:string}>}
 export async function generateMetadata({params}:Props){const {section}=await params;return {title:sections[section as Section]||'Inventory'}}
-export default async function Workspace({params}:Props){
+export default async function Workspace({params,searchParams}:Props){
  const page=(await params).section as Section
  if(!Object.hasOwn(sections,page))notFound()
  const {db,context:ctx}=await session()
  if(!allowed(page,ctx.permissions))redirect('/dashboard')
+ const filters=readFilters(await searchParams)
  let content
+ if(page==='activity'||page==='movements'||page==='transfers'){
+   const args={location:filters.branch||null,page_no:Number(filters.page||'1')}
+   const [log,catalog,stock]=await Promise.all([
+    page==='activity'?db.rpc('petal_activity',args):db.rpc('petal_history',{...args,transfers_only:page==='transfers',since_date:filters.start||null,until_date:filters.end||null,product_id:filters.product||null,movement_kind:filters.kind||null}),
+    page==='activity'?null:db.rpc('petal_catalog'),page==='activity'?null:db.rpc('petal_inventory')])
+   if(log.error||stock?.error||catalog?.error)throw Error('Unable to load history')
+   content=<Ledger ctx={ctx} filters={filters} page={page} entries={log.data} catalog={catalog?.data} balances={stock?.data||[]}/>
+ }
  if(['inventory','products','categories','units'].includes(page)){
   const [catalog,stock]=await Promise.all([db.rpc('petal_catalog'),page==='inventory'?db.rpc('petal_inventory'):null])
   if(!catalog.data||stock?.error)throw Error('Could not read catalog')
-  content=<CatalogPage page={page} ctx={ctx} catalog={catalog.data} balances={stock?.data||[]}/>
+  content=<CatalogPage initial={filters} page={page} ctx={ctx} catalog={catalog.data} balances={stock?.data||[]}/>
  }
  if(page==='branches')content=<Branches ctx={ctx}/>
  if(page==='settings')content=<Settings ctx={ctx}/>

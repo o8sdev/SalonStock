@@ -10,3 +10,6 @@ Added employee and branch administration, company settings, scoped team reads an
 
 ## Phase 3
 Catalog and inventory reads operate under RLS. Product photos are compressed JPEGs held in a separate private table. Costs and quantities use numeric(16,4) and travel as strings. Only employees with financial access can set prices. Products created without this access start at zero cost. A missing balance reads as zero. Verified duplicate SKU rejection, precise decimals, redaction, branch thresholds, product status changes, denied direct balance writes and revoked inventory visibility. Five database tests, static checks, build and advisors passed.
+
+## Phase 4
+All quantity changes pass through one transaction routine. Lock order is consistent across both transfer legs. A note is required for removal, adjustments, damage and expiry. An adjustment adds or subtracts a delta. Each movement snapshots product, unit, employee and acquisition cost. Replays use the submitting employee and a request UUID. Verified all movement types, historical cost and unit protection, immutability, cross-branch denial and partial views. Parallel tests used independent PostgreSQL connections. Eight duplicate receipts credited once, one of two competing debits succeeded, ten opposing transfers retained the total. Eight database tests and all build checks passed.

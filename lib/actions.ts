@@ -1,9 +1,9 @@
 'use server'
 import {invitations,session} from './session'
 import {validation} from './validate'
-import {type Permission,type Result} from './model'
+import {movePermission,reasonRequired,type Permission,type Result} from './model'
 const required:Record<keyof typeof validation, Permission|null>={
- product:'create',category:'create',unit:'create',productStatus:'archive',unitStatus:'archive',categoryStatus:'archive',threshold:'edit',
+ movement:'view',product:'create',category:'create',unit:'create',productStatus:'archive',unitStatus:'archive',categoryStatus:'archive',threshold:'edit',
  branch:'branches',branchStatus:'branches',employee:'users',invite:'users',settings:null
 }
 function readable(error:{code:string;message:string}):Result{
@@ -20,6 +20,15 @@ export async function save(action:string,values:Record<string,unknown>):Promise<
  const must=required[key]==='create'&&'id' in result.data&&result.data.id?'edit':required[key]
  if(must?!context.permissions.includes(must):context.me.role!=='super_admin')return {error:'Access denied.'}
  const d:Record<string,unknown>={...result.data,action}
+ if(action==='movement'){
+   const tx=validation.movement.parse(values)
+   const branches=context.branches.filter(b=>b.assigned&&b.active).map(b=>b.id)
+   if(!context.permissions.includes(movePermission(tx.kind))||!branches.includes(tx.branch))return {error:'Access denied.'}
+   if(tx.kind==='transfer'&&(!tx.destination||!branches.includes(tx.destination)||tx.destination===tx.branch))return {error:'Choose two different assigned branches.'}
+   if(reasonRequired(tx.kind)&&!tx.note)return {error:'Enter a reason.'}
+   const {error}=await db.rpc('petal_post',{d:JSON.parse(JSON.stringify(d))})
+   return error?readable(error):{ok:true}
+ }
  if(action==='invite'){
   const pre=await db.rpc('petal_organization',{d:{...d,action:'validateInvite'}})
   if(pre.error)return readable(pre.error)
