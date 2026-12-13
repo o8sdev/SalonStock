@@ -20,7 +20,7 @@ export function MovementDialog({ctx,catalog,balances,productId,branchId,transfer
  const pair=kind==='transfer',reason=reasonRequired(kind)
  const missing=!products.length?'Create an active product first.':!locations.length?'You need an active branch.':pair&&locations.length<2?'You need access to two active branches for transfers.':''
  const title=transfer?'New transfer':'Record movement'
- return <FormDialog title={title} action="movement" submit={pair?'Transfer stock':'Record movement'} trigger={productId?<Button size="sm" variant="outline" aria-label={'Move '+product?.name}>Adjust</Button>:<Button>{transfer?<ArrowRightLeft/>:<Plus/>}{title}</Button>}
+ return <FormDialog onStart={()=>{pick(options[0]);source(branchId||(locations.length===1?locations[0].id:''));destination('');select(productId||'')}} disabled={!!missing} title={title} action="movement" submit={pair?'Transfer stock':'Record movement'} trigger={productId?<Button size="sm" variant="outline" aria-label={'Move '+product?.name}>Adjust</Button>:<Button>{transfer?<ArrowRightLeft/>:<Plus/>}{title}</Button>}
  prepare={f=>({branch,destination:pair?dst:undefined,kind,quantity:f.get('quantity'),product:item,note:f.get('note')})}>
  {!transfer&&<label>Movement type<select value={kind} onChange={e=>pick(e.target.value as Kind)}>{options.map(k=><option key={k} value={k}>{kinds[k]}</option>)}</select></label>}
  {missing?<div className="notice">{missing}</div>:<>

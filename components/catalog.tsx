@@ -1,6 +1,7 @@
 'use client'
 import {useState} from 'react'
-import {Plus,Pencil,Archive,ArchiveRestore,SlidersHorizontal,ArrowDownAZ,ArrowUpAZ} from 'lucide-react'
+import {ImportDialog} from "./import"
+import {Download,Plus,Pencil,Archive,ArchiveRestore,SlidersHorizontal,ArrowDownAZ,ArrowUpAZ} from 'lucide-react'
 import {available,qty,money,status,sections,type Catalog,type Balance,type Context,type Group,type Product,type Section} from '@/lib/model'
 import {Heading,Picker,Field,FormDialog,Status,inputError} from './common'
 import {MovementDialog} from './ledger'
@@ -32,7 +33,7 @@ async function compress(file:File){
 }
 export function ProductEditor({ctx,catalog,p}:{ctx:Context;catalog:Catalog;p?:Product}){
  const [category,setCategory]=useState(p?.category||''),[unit,setUnit]=useState(p?.unit||'')
- return <FormDialog title={p?'Edit product':'Add product'} wide action="product" submit={p?'Save changes':'Create product'}
+ return <FormDialog onStart={()=>{setCategory(p?.category||'');setUnit(p?.unit||'')}} title={p?'Edit product':'Add product'} wide action="product" submit={p?'Save changes':'Create product'}
  trigger={p?<Button size="sm" variant="outline"><Pencil/>Edit</Button>:<Button><Plus/>Add product</Button>}
  prepare={async f=>{
  const file=f.get('file') as File
@@ -67,11 +68,13 @@ export function CatalogPage({ctx,page,catalog,balances,initial={}}:{ctx:Context;
  const searchMatch=(text:string)=>text.toLowerCase().includes(q.trim().toLowerCase())
  const matches=(p:Product)=>(!category||category===p.category)&&(!brand||brand===p.brand)&&searchMatch([p.name,p.brand,p.sku,p.barcode].join(' '))
  const filtered=products.filter(p=>matches(p)&&(!filter||(filter==='active')===p.active)).sort((a,b)=>(reverse?-1:1)*(sort==='cost'?Number(a.cost)-Number(b.cost):String(a[sort as keyof Product]).localeCompare(String(b[sort as keyof Product]))))
- const rows=balances.filter(r=>byId.has(r.product)&&matches(byId.get(r.product)!)&&(!branch||r.branch===branch)&&(!filter||status(r)===filter))
+ const rows=balances.filter(r=>byId.has(r.product)&&matches(byId.get(r.product)!)&&(!branch||r.branch===branch)&&(!filter||(filter==='Attention'?status(r)!=='In stock':status(r)===filter)))
  const brands=[...new Set(products.map(p=>p.brand).filter(Boolean))].sort().map(name=>({id:name,name}))
  const title=sections[page]
  const key=[q,category,brand,branch,filter,sort,reverse].join('-')
  return <><Heading title={title} subtitle={inventory?'On-hand quantities and reorder levels by location':grouped?'Manage your shared '+title.toLowerCase():'One product catalog for all branches'}>
+ {inventory&&can('export')&&<Button asChild variant="outline"><a download href={'/export?'+new URLSearchParams({branch,category,brand,q,status:filter})}><Download/>Export</a></Button>}
+ {inventory&&can('add')&&<ImportDialog ctx={ctx}/>}
  {inventory&&<MovementDialog ctx={ctx} catalog={catalog} balances={balances} branchId={branch}/>}
  {!inventory&&can('create')&&(grouped?<GroupEditor unit={unitPage}/>:<ProductEditor ctx={ctx} catalog={catalog}/>)}
  </Heading>
@@ -80,7 +83,7 @@ export function CatalogPage({ctx,page,catalog,balances,initial={}}:{ctx:Context;
  <SearchBox value={q} set={search} placeholder={grouped?'Search by name':'Search product, SKU or barcode'}/>
  {inventory&&<Picker label="Branch" items={branches} value={branch} onChange={location} all="All branches"/>}
  {!grouped&&<><Picker label="Category" items={categories} value={category} onChange={cat} all="All categories"/><Picker label="Brand" items={brands} value={brand} onChange={pickBrand} all="All brands"/></>}
- <select aria-label="Status" value={filter} onChange={e=>change(e.target.value)}><option value="">All statuses</option>{inventory?['In stock','Low stock','Out of stock'].map(k=><option key={k}>{k}</option>):<><option value="active">Active</option><option value="archived">Archived</option></>}</select>
+ <select aria-label="Status" value={filter} onChange={e=>change(e.target.value)}><option value="">All statuses</option>{inventory?['In stock','Low stock','Out of stock','Attention'].map(k=><option key={k}>{k}</option>):<><option value="active">Active</option><option value="archived">Archived</option></>}</select>
  {page==='products'&&<div className="flex gap-1"><select aria-label="Sort by" value={sort} onChange={e=>order(e.target.value)}><option value="name">Name</option><option value="sku">SKU</option><option value="brand">Brand</option>{finance&&<option value="cost">Unit cost</option>}<option value="updated_at">Updated</option></select><Button aria-label="Reverse sort" size="icon" variant="outline" onClick={()=>toggle(!reverse)}>{reverse?<ArrowUpAZ/>:<ArrowDownAZ/>}</Button></div>}
  </div>
  {grouped?<Grid key={key} rows={groups.filter(g=>searchMatch(g.name)&&(!filter||(filter==='active')===g.active))} heads={['Name','Products','Status','Actions']} rowKey={g=>g.id} cells={g=>[<strong key="name">{g.name}{'symbol' in g?' · '+g.symbol:''}</strong>,products.filter(p=>p[unitPage?'unit':'category']===g.id).length,<Status key="status" active={g.active}/>,<div className="actions" key="actions">{can('edit')&&<GroupEditor unit={unitPage} g={g}/>}{can('archive')&&<Toggle type={unitPage?'unit':'category'} item={g}/>}</div>]}/>:

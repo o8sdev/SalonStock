@@ -29,11 +29,11 @@ export function Status({active}:{active:boolean}){return <span className={'badge
 export function Heading({title,subtitle,children}:{title:string;subtitle:string;children?:ReactNode}){
  return <div className="heading"><div><h1>{title}</h1><p>{subtitle}</p></div><div className="flex gap-2 flex-wrap items-center">{children}</div></div>
 }
-export function FormDialog({title,trigger,action,defaults,children,submit='Save changes',danger,prepare,wide}:{title:string;trigger:ReactNode;action:string;defaults?:Record<string,unknown>;children:ReactNode;submit?:string;danger?:boolean;wide?:boolean;prepare?:(form:FormData)=>Record<string,unknown>|Promise<Record<string,unknown>>}){
+export function FormDialog({title,trigger,action,defaults,children,submit='Save changes',danger,prepare,wide,onStart,disabled}:{title:string;trigger:ReactNode;action:string;defaults?:Record<string,unknown>;children:ReactNode;submit?:string;danger?:boolean;wide?:boolean;onStart?:()=>void;disabled?:boolean;prepare?:(form:FormData)=>Record<string,unknown>|Promise<Record<string,unknown>>}){
  const [open,set]=useState(false),[busy,pending]=useState(false),[error,report]=useState('')
  const router=useRouter()
  const key=useRef(''),lock=useRef(false)
- return <Dialog.Root open={open} onOpenChange={v=>{if(!lock.current){if(v){key.current=crypto.randomUUID();report('')}set(v)}}}>
+ return <Dialog.Root open={open} onOpenChange={v=>{if(!lock.current){if(v){onStart?.();key.current=crypto.randomUUID();report('')}set(v)}}}>
  <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
  <Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content aria-describedby={undefined} className={'dialog '+(wide?'wide':'')} onOpenAutoFocus={e=>{if(window.innerWidth<700)e.preventDefault()}}>
  <header><Dialog.Title>{title}</Dialog.Title><Dialog.Close asChild><Button type="button" aria-label="Close" variant="ghost" size="icon"><X/></Button></Dialog.Close></header>
@@ -51,7 +51,7 @@ export function FormDialog({title,trigger,action,defaults,children,submit='Save 
   }catch(err){report(err instanceof Error&&err.name==='InputError'?err.message:'Unable to confirm the change. Check your connection and retry.')}finally{lock.current=false;pending(false)}
  }}>
  <div className="fields">{children}{error&&<div role="alert" className="problem">{error}</div>}</div>
- <footer><Dialog.Close asChild><Button type="button" disabled={busy} variant="outline">Cancel</Button></Dialog.Close><Button disabled={busy} variant={danger?'destructive':'default'}>{busy?'Saving…':submit}</Button></footer></form>
+ <footer><Dialog.Close asChild><Button type="button" disabled={busy} variant="outline">Cancel</Button></Dialog.Close><Button disabled={busy||disabled} variant={danger?'destructive':'default'}>{busy?'Saving…':submit}</Button></footer></form>
  </Dialog.Content></Dialog.Portal></Dialog.Root>
 }
 export function inputError(message:string):never{const err=new Error(message);err.name='InputError';throw err}

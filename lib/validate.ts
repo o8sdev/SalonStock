@@ -8,6 +8,7 @@ const profile=z.object({
 export const amount=z.string().regex(/^[0-9]{1,12}([.][0-9]{1,4})?$/,'Use up to 12 digits and four decimal places')
 const toggle=z.object({id,active:z.boolean()})
 export const validation={
+ import:z.object({request:id,branch:id,rows:z.array(z.object({sku:z.string().trim().min(1).max(64),quantity:amount.refine(x=>Number(x)>0)})).min(1).max(250)}),
  movement:z.object({request:id,branch:id,product:id,destination:id.optional(),quantity:amount.refine(x=>Number(x)>0,'Use a positive quantity'),note:z.string().trim().max(400),kind:z.enum(['receive','consume','remove','return','damaged','expired','adjust_in','adjust_out','transfer'])}),
  product:z.object({id:id.optional(),name:z.string().trim().min(1).max(100),sku:z.string().trim().min(1).max(64),barcode:z.string().trim().max(64),brand:z.string().trim().max(80),category:id,unit:id,minimum:amount,cost:amount.optional(),description:z.string().trim().max(600),image:z.string().max(550000).regex(/^($|\/9j\/[a-zA-Z0-9+/=]+$)/).optional()}),
  category:z.object({id:id.optional(),name}),unit:z.object({id:id.optional(),name,symbol:z.string().trim().min(1).max(12)}),

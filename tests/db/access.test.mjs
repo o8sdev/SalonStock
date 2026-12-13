@@ -161,3 +161,152 @@ test('transfers balance, pair both legs, hide the other location and roll back t
  assert.equal(await quantity(b),1.5)
  assert.equal(Number((await pool.query('select sum(delta) as total from petal.movements where product=$1',[item])).rows[0].total),4)
 })
+const summary=(u,loc=null,since=null,until=null)=>as(u,'select public.petal_dashboard($1,$2,$3) result',[loc,since,until])
+test('dashboard aggregates are exact, scoped and date filters leave stock current',async()=>{
+ const totals=await summary(manager)
+ assert.equal(Number(totals.total),34)
+ assert.equal(totals.branches.length,2)
+ assert.equal(Number((await summary(manager,a)).total),21.25)
+ const own=await summary(staff)
+ assert.equal(own.total,null)
+ assert.equal(own.branches.length,1)
+ assert.ok(own.branches.every(r=>r.value===null))
+ assert.ok(own.alerts.every(r=>r.branch===a))
+ assert.equal((await summary(staff,b)).branches.length,0)
+ assert.ok(totals.frequent.some(p=>p.product===item))
+ const old=await summary(manager,a,'2000-01-01','2000-01-02')
+ assert.equal(Number(old.total),21.25)
+ assert.deepEqual(old.recent,[])
+ assert.deepEqual(old.frequent,[])
+})
+test('CSV receipts are atomic, idempotent, validated and permission gated',async()=>{
+ const d={action:'import',request:uuid(),branch:a,rows:[{sku:product.sku,quantity:'1.255'}]}
+ await assert.rejects(post(viewer,d))
+ await assert.rejects(post(staff,{...d,branch:b}))
+ await assert.rejects(post(manager,{...d,rows:[...d.rows,...d.rows]}))
+ await assert.rejects(post(manager,{...d,rows:[...d.rows,{sku:'zz-missing',quantity:'1'}]}))
+ assert.equal(await quantity(a),2.5)
+ await Promise.all([post(staff,d),post(staff,d)])
+ assert.equal(await quantity(a),3.755)
+ assert.ok((await inventory(manager,true)).length>0)
+})
+
+const activityAt = (user, location) =>
+  as(user, 'select public.petal_activity(1,$1) result', [location])
+const movementsAt = (user, productId, location = null) =>
+  as(user, 'select public.petal_history($1,null,null,false,1,$2) result', [location, productId])
+
+// Change one permission at a time without replacing the employee's session.
+// A denied command is then repeated with the same input so unrelated validation
+// failures cannot be mistaken for an access-control decision.
+test('explicit permissions gate real operations for a signed-in employee', async t => {
+  const origin = await branch('Permissions A ')
+  const destination = await branch('Permissions B ')
+  const base = {...product, sku: 'Access-' + tag, cost: '2.5000'}
+  const id = await catalog(owner, base)
+  const entry = (kind, destination) => ({...movement(kind, '1', origin, destination), product:id})
+  await post(owner, {...entry('receive'), quantity:'10'})
+  const recipient = await identity('recipient')
+  await org(owner, assign(recipient, 'viewer', [origin], {}, true, 'invite'))
+
+  async function check(permission, exercise) {
+    await t.test(permission, async () => {
+      const user = await identity('override-' + permission)
+      const locations = [origin, destination]
+      await org(owner, assign(user, 'manager', locations, {[permission]:false}, true, 'invite'))
+      assert.ok(!(await context(user)).permissions.includes(permission))
+      await exercise(user, false)
+      await org(owner, assign(user, 'manager', locations, {[permission]:true}))
+      assert.ok((await context(user)).permissions.includes(permission))
+      await exercise(user, true)
+    })
+  }
+  async function command(permission, run) {
+    await check(permission, async (user, allowed) => {
+      if (allowed) assert.ok(await run(user))
+      else await assert.rejects(run(user), /Access denied|authorized destination/)
+    })
+  }
+  await check('view', async (user, allowed) => {
+    assert.equal((await inventory(user)).some(row => row.product === id), allowed)
+    assert.equal(Boolean(await read(user)), allowed)
+    assert.equal(Boolean(await summary(user)), allowed)
+    assert.equal((await movementsAt(user, id)).length > 0, allowed)
+    if (!allowed) await assert.rejects(post(user, entry('receive')), /Access denied/)
+  })
+  for (const [permission, kind, target] of [
+    ['add', 'receive'], ['remove', 'consume'], ['transfer', 'transfer', destination]
+  ]) {
+    const payload = entry(kind, target)
+    await command(permission, user => post(user, payload))
+  }
+  await check('finance', async (user, allowed) => {
+    const current = (await read(user)).products.find(p => p.id === id)
+    const expected = allowed ? base.cost : null
+    assert.equal(current.cost, expected)
+    const events = await movementsAt(user, id)
+    assert.ok(events.length && events.every(m => m.cost === expected))
+    const report = (await inventory(user, true)).filter(row => row.product === id)
+    assert.equal(report.length, 2)
+    assert.ok(report.every(row => (row.value !== null) === allowed))
+    assert.equal((await summary(user)).total !== null, allowed)
+    if (!allowed) await assert.rejects(catalog(user, {...base, id, cost:'7'}), /Access denied/)
+  })
+  await check('export', async (user, allowed) => {
+    assert.ok((await inventory(user)).some(row => row.product === id))
+    assert.equal((await inventory(user, true)).some(row => row.product === id), allowed)
+  })
+  await check('logs', async (user, allowed) => {
+    assert.equal((await activityAt(user, origin)).some(e => e.action.startsWith('Stock')), allowed)
+  })
+  await command('create', user => catalog(user, {...base, sku:'New-' + tag}))
+  await command('edit', user => catalog(user, {...base, id, name:'Renamed mask'}))
+  await command('archive', user => catalog(user, {action:'productStatus', id, active:false}))
+  await command('branches', user => org(user, {
+    action:'branch', id:origin, name:'Updated ' + tag, address:'Local test', contact:''
+  }))
+  await command('users', user => org(user, {
+    ...assign(recipient, 'viewer', [origin]), name:'Updated employee'
+  }))
+  assert.equal((await context(recipient)).me.name, 'Updated employee')
+})
+
+test('branch reassignment switches visible transfer and audit legs, including archived history', async () => {
+  const origin = await branch('Scope A ')
+  const destination = await branch('Scope B ')
+  const id = await catalog(owner, {...product, sku:'Scope-' + tag})
+  const user = await identity('scoped-log-reader')
+  await org(owner, assign(user, 'manager', [origin], {}, true, 'invite'))
+  const entry = (kind, from, to) => ({...movement(kind, '1', from, to), product:id})
+  await post(owner, {...entry('receive', origin), quantity:'5'})
+  await post(owner, entry('transfer', origin, destination))
+  const legs = (await movementsAt(owner, id)).filter(m => m.transfer_id)
+  assert.equal(legs.length, 2)
+  for (const [visible, hidden] of [[origin, destination], [destination, origin]]) {
+    await org(owner, assign(user, 'manager', [visible]))
+    const own = legs.find(m => m.branch === visible)
+    const other = legs.find(m => m.branch === hidden)
+    assert.deepEqual(await activityAt(user, hidden), [])
+    assert.deepEqual(await movementsAt(user, id, hidden), [])
+    const audits = await activityAt(user, visible)
+    assert.ok(audits.some(e => e.record_id === own.id))
+    assert.ok(audits.every(e => e.branch === visible && e.record_id !== other.id))
+    const transfers = (await movementsAt(user, id)).filter(m => m.transfer_id)
+    assert.equal(transfers.length, 1)
+    assert.equal(transfers[0].id, own.id)
+    assert.equal(transfers[0].counterpart, null)
+    await assert.rejects(post(user, entry('transfer', hidden, visible)))
+    await assert.rejects(post(user, entry('transfer', visible, hidden)))
+  }
+  await org(owner, {action:'branchStatus', id:destination, active:false})
+  assert.deepEqual(await inventory(user, true), [])
+  assert.equal((await summary(user)).branches.length, 0)
+  assert.equal((await movementsAt(user, id)).length, 1)
+  assert.ok((await activityAt(user, destination)).some(e => e.action === 'Branch archived'))
+  await assert.rejects(post(owner, entry('receive', destination)), /unavailable/)
+  await assert.rejects(post(owner, entry('transfer', destination, origin)), /unavailable/)
+  await assert.rejects(post(owner, entry('transfer', origin, destination)), /unavailable/)
+  await org(owner, {action:'branchStatus', id:destination, active:true})
+  assert.equal(Number((await inventory(user)).find(r => r.product === id).quantity), 1)
+  assert.equal((await movementsAt(owner, id)).length, 3)
+})

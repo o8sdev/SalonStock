@@ -1,3 +1,4 @@
+import {Dashboard} from '@/components/dashboard'
 import {Ledger} from '@/components/ledger'
 import {readFilters} from '@/lib/filters'
 import {notFound,redirect} from 'next/navigation'
@@ -8,7 +9,7 @@ import {Shell} from '@/components/shell'
 import {Branches,Users,Settings} from '@/components/organization'
 export const dynamic='force-dynamic'
 type Props={searchParams:Promise<Record<string,string|string[]>>;params:Promise<{section:string}>}
-export async function generateMetadata({params}:Props){const {section}=await params;return {title:sections[section as Section]||'Inventory'}}
+export async function generateMetadata({params}:Props){const {section}=await params;return {title:Object.hasOwn(sections,section)?sections[section as Section]:'Inventory'}}
 export default async function Workspace({params,searchParams}:Props){
  const page=(await params).section as Section
  if(!Object.hasOwn(sections,page))notFound()
@@ -36,6 +37,13 @@ export default async function Workspace({params,searchParams}:Props){
   if(error)throw Error('Could not load employees')
   content=<Users team={data} ctx={ctx}/>
  }
- if(page==='dashboard')content=<h1>{ctx.company.name}</h1>
+ if(page==='dashboard'){
+  if(!ctx.permissions.includes('view'))content=<section className="panel p-6"><h1>{ctx.company.name}</h1><p>Your account has no inventory access. Contact your administrator for assistance.</p></section>
+  else {
+   const [dashboard,catalog,stock]=await Promise.all([db.rpc('petal_dashboard',{location:filters.branch||null,since_date:filters.start||null,until_date:filters.end||null}),db.rpc('petal_catalog'),db.rpc('petal_inventory')])
+   if(!dashboard.data||!catalog.data||stock.error)throw Error('Could not load the dashboard')
+   content=<Dashboard summary={dashboard.data} ctx={ctx} filters={filters} catalog={catalog.data} balances={stock.data}/>
+  }
+ }
  return <Shell page={page} ctx={ctx}>{content}</Shell>
 }

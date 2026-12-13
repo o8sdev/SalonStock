@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js'
 export const roles={super_admin:'Super Admin',manager:'Branch Manager',employee:'Employee',viewer:'Viewer'}
 export const capabilities={view:'View inventory',add:'Add stock',remove:'Remove stock',transfer:'Transfer stock',create:'Create products',edit:'Edit products',archive:'Archive products',finance:'View financial values',branches:'Manage branches',users:'Manage users',logs:'View activity history',export:'Export reports'}
 export type Role=keyof typeof roles
@@ -23,7 +24,7 @@ export type Catalog={products:Product[];categories:Group[];units:Unit[]}
 export type Balance={product:string;branch:string;quantity:string;minimum:string;custom:boolean;value:string|null}
 export const qty=(q:string)=>q.includes('.')?q.replace(/0+$/,'').replace(/\.$/,''):q
 export const money=(n:string,c:string)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c,currencyDisplay:'narrowSymbol',minimumFractionDigits:2,maximumFractionDigits:2}).format(n as unknown as number)
-export function status(row:Balance){return Number(row.quantity)===0?'Out of stock':Number(row.quantity)<=Number(row.minimum)?'Low stock':'In stock'}
+export function status(row:Balance){return new Decimal(row.quantity).isZero()?'Out of stock':new Decimal(row.quantity).lte(row.minimum)?'Low stock':'In stock'}
 export const kinds={receive:'Receive stock',consume:'Consumption',remove:'Remove stock',return:'Return to stock',damaged:'Damaged',expired:'Expired',adjust_in:'Adjustment (+)',adjust_out:'Adjustment (−)',transfer:'Transfer'}
 export type Kind=keyof typeof kinds
 export const movePermission=(kind:Kind):Permission=>kind==='transfer'?'transfer':['receive','return','adjust_in'].includes(kind)?'add':'remove'
