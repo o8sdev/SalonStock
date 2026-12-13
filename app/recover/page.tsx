@@ -1,1 +1,4 @@
-import {SignIn} from '@/components/sign-in'; export default function Page(){return <SignIn mode="recover"/>}
+import { SignIn } from '@/components/sign-in'
+export default function Page() {
+  return <SignIn mode="recover" />
+}

@@ -7,7 +7,7 @@ create table petal.units(
  symbol text not null check(length(trim(symbol)) between 1 and 12),active boolean not null default true
 );
 create unique index unit_symbol on petal.units(lower(symbol));
-insert into petal.units(name,symbol) values ('Piece','pc'),('Millilitre','ml'),('Gram','g'),('Litre','L'),('Kilogram','kg');
+insert into petal.units(name,symbol) values ('Ədəd','əd'),('Millilitr','ml'),('Qram','q'),('Litr','L'),('Kiloqram','kq');
 create table petal.products(
  id uuid primary key default gen_random_uuid(),name text not null check(length(trim(name)) between 1 and 100),
  sku text not null check(length(trim(sku)) between 1 and 64),barcode text check(length(barcode)<=64),
