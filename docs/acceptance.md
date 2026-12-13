@@ -1,0 +1,8 @@
+# Acceptance checks
+
+1. An anonymous visitor reaches only sign-in and password assistance. An invitee can set a password once. Reuse, unknown accounts and revoked sessions fail. Bootstrap refuses a second administrator.
+2. Create two branches and four roles. Check all twelve permission flags, explicit grants and denials. A restricted account cannot enumerate another branch's quantities, movements or totals. Attempt reads and writes directly. Revoke access with a session still open. Self-promotion and changes to a higher role must fail.
+3. Create a category, unit and pictured product. Reject duplicate SKUs, overprecision, invalid references and negative costs. Confirm filtering, sorting and pagination. Set different thresholds at two locations. A nonfinancial employee receives no cost, value or historical cost fields with values.
+4. Post a receipt and each debit and credit type. Require notes for adjustments and waste. Submit twice, race withdrawals against limited stock and transfer in opposite directions. Confirm nonnegative amounts, exact totals, paired transfer IDs and rollback. Attempts to rewrite balances, history or a used unit must fail.
+5. Compare dashboard values with SQL sums including zero stock and fractional quantities. Check branch and date filters, low and empty alerts, usage ranking, import rollback, duplicate request suppression, CSV quoting and export authorization. Exercise dialogs, search and navigation on a phone and desktop.
+6. Run automated checks on a clean install. Confirm no credentials in tracked files or client output. Rehearse restoration on isolated infrastructure before approving a production rollout. Keep external setup and outstanding checks explicit.
