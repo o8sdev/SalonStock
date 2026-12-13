@@ -1,3 +1,4 @@
+import type {Context} from "./model"
 import 'server-only'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
@@ -29,5 +30,5 @@ export const session=cache(async()=>{
   const {data,error}=await db.rpc('petal_context')
   if(error) throw Error('Could not load your workspace.')
   if(!data || data.me.id!==user.id) redirect('/login?access=denied')
-  return {db,context:data}
+  return {db,context:data as Context}
 })

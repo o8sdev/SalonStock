@@ -1,0 +1,33 @@
+'use server'
+import {invitations,session} from './session'
+import {validation} from './validate'
+import {type Permission,type Result} from './model'
+const required:Record<keyof typeof validation, Permission|null>={
+ branch:'branches',branchStatus:'branches',employee:'users',invite:'users',settings:null
+}
+function readable(error:{code:string;message:string}):Result{
+ if(error.code==='23505')return {error:'This name, SKU or account already exists.'}
+ if(error.code==='P0001')return {error:error.message}
+ return {error:'Could not save. Check your entries and try again.'}
+}
+export async function save(action:string,values:Record<string,unknown>):Promise<Result>{
+ const {db,context}=await session()
+ if(!Object.hasOwn(validation,action))return {error:'Unknown operation.'}
+ const key=action as keyof typeof validation
+ const result=validation[key].safeParse(values)
+ if(!result.success){const issue=result.error.issues[0];return {error:[issue.path.join(' '),issue.message].join(' · ')}}
+ const must=required[key]
+ if(must?!context.permissions.includes(must):context.me.role!=='super_admin')return {error:'Access denied.'}
+ const d:Record<string,unknown>={...result.data,action}
+ if(action==='invite'){
+  const pre=await db.rpc('petal_organization',{d:{...d,action:'validateInvite'}})
+  if(pre.error)return readable(pre.error)
+  if(!process.env.SUPABASE_SECRET_KEY)return {error:'The administrator must configure the invitation key.'}
+  const invite=await invitations().inviteUserByEmail(String(d.email))
+  if(invite.error)return {error:'Invitation failed. Check the email, existing accounts and email delivery limits.'}
+  d.id=invite.data.user.id
+ }
+ const {error}=await db.rpc('petal_organization',{d})
+ if(error && action==='invite')return {error:'The email was sent, but access was not assigned. Follow the recovery instructions.'}
+ return error?readable(error):{ok:true}
+}
